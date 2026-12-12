@@ -9,6 +9,8 @@ import { agents, terminals, spaces, focused, panes, run, layout, nextCommand, th
 import { targets, waiting, tally, nextTarget, nextUp, jumpFrom, jumpCommand, focusedAddress, keyLabel } from "./model.js";
 import { observe, dismissAgent } from "./turns.js";
 import { bars, ink, SECTION } from "./ui.js";
+import { listShots, pasteShot } from "./shots.js";
+import { nextPaste } from "./shots-model.js";
 
 export function find(node, id) {
   if (node?.id === id) return node;
@@ -34,11 +36,16 @@ export function jump(memory) {
 
 export const jumpKey = () => keyLabel(keys(), "signal.next-needs-you", window()?.platform === "macos", SECTION);
 
-// Files / Changes: open the hidden right-hand panel on it, or close it if
-// it's already showing.
-function togglePanel(id) {
-  const root = layout(), panel = find(root, "panel"), body = find(root, "panel-body");
-  if (panel && !panel.hidden && body?.active === id) run("layout.hide", { id: "panel" });
+// Whether the right-hand panel is open on Files, Changes or Shots.
+export function panelOpen(id) {
+  const root = layout(), panel = find(root, "panel");
+  return Boolean(panel) && !panel.hidden && find(root, "panel-body")?.active === id;
+}
+
+// Files / Changes / Shots: open the hidden right-hand panel on it, or close
+// it if it's already showing.
+export function togglePanel(id) {
+  if (panelOpen(id)) run("layout.hide", { id: "panel" });
   else {
     run("layout.select", { stack: "panel-body", child: id });
     run("layout.show", { id: "panel" });
@@ -47,11 +54,24 @@ function togglePanel(id) {
 
 export function init(view, _props, cx) {
   view.jumped = null;
+  view.pasted = null;
+  view.pasting = Promise.resolve();
   const commands = {
     "next-needs-you": () => { view.jumped = jump(view.jumped); },
     dismiss: () => dismissAgent(focusedAddress(focused())),
     files: () => togglePanel("files"),
     changes: () => togglePanel("changes"),
+    shots: () => togglePanel("shots"),
+    // ⇧⌘V: the newest screenshot; pressed again soon, the one before.
+    // Pastes queue behind each other, so two quick presses step back in
+    // order, but never hold up the other keys.
+    "paste-shot": () => {
+      view.pasting = view.pasting.then(async () => {
+        const { shots } = await listShots();
+        view.pasted = nextPaste(view.pasted, shots.length, Date.now());
+        if (view.pasted) await pasteShot(shots[view.pasted.index].path);
+      }).catch((e) => console.log(`signal bar: paste-shot failed: ${e}`));
+    },
   };
   cx.spawn(async (cx) => {
     for (;;) {

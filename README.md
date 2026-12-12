@@ -9,7 +9,7 @@ These layouts are my answer to that. The repo is public so I can install them on
 | Layout | What it is |
 |---|---|
 | [Index](index/RECIPE.md) | One quiet list of spaces, grouped by machine. The only color on screen means "this agent needs you": it asked you something, or it finished and is waiting for your reply. ⌘J jumps to it. |
-| [Signal](signal/RECIPE.md) | The same list, loud. Every row says its status in a filled block, three counters say how many agents need you, are working and are idle, and a numbered tab bar and a status bar frame the terminal. Amber means waiting on you; teal means working. |
+| [Signal](signal/RECIPE.md) | The same list, loud. Every row says its status in a filled block, three counters say how many agents need you, are working and are idle, and a numbered tab bar and a status bar frame the terminal. Amber means waiting on you; teal means working. The tab bar's right end opens Files and Shots, a panel of your latest screenshots to drag or click into an agent (macOS). |
 
 ![Index](index/preview.png)
 
@@ -48,6 +48,13 @@ Index and Signal bind the same four keys, each only while that layout is showing
 | ⇧⌘J | Clear "your turn" on the agent you're on, when it needs no reply |
 | ⇧⌘E | Show or hide Files |
 | ⇧⌘G | Show or hide Changes |
+
+Signal adds two more:
+
+| Key | What it does |
+|---|---|
+| ⇧⌘S | Show or hide Shots, your latest screenshots |
+| ⇧⌘V | Paste the newest screenshot into the focused terminal; press again for the one before |
 
 ## How it's built
 

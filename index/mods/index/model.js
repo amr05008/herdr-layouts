@@ -351,5 +351,5 @@ export function keyLabel(keys, action, mac, section = "layout:index") {
 // Which part of the window this copy draws: a pane header gets `pane` props.
 export function roleOf(p) {
   if (p?.pane) return "pane";
-  return ["strip", "top", "tabs", "bar"].includes(p?.role) ? p.role : "sidebar";
+  return ["strip", "top", "tabs", "bar", "shots"].includes(p?.role) ? p.role : "sidebar";
 }

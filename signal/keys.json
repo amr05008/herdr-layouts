@@ -3,6 +3,8 @@
     "cmd-j": "signal.next-needs-you",
     "cmd-shift-j": "signal.dismiss",
     "cmd-shift-e": "signal.files",
-    "cmd-shift-g": "signal.changes"
+    "cmd-shift-g": "signal.changes",
+    "cmd-shift-s": "signal.shots",
+    "cmd-shift-v": "signal.paste-shot"
   }
 }

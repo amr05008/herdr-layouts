@@ -139,6 +139,16 @@
                       "content": {
                         "mod": "changes"
                       }
+                    },
+                    {
+                      "id": "shots",
+                      "type": "block",
+                      "content": {
+                        "mod": "signal",
+                        "props": {
+                          "role": "shots"
+                        }
+                      }
                     }
                   ]
                 }

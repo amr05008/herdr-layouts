@@ -8,9 +8,9 @@ import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, agents, terminals, machines, panes, run, openOverlay, theme, window, layout, settings } from "herdr";
 import { buildGroups } from "./model.js";
 import { observe } from "./turns.js";
-import { wash } from "./colors.js";
+import { wash, CLEAR } from "./colors.js";
 import { block, WAITS } from "./ui.js";
-import { find } from "./bar.js";
+import { find, togglePanel, panelOpen } from "./bar.js";
 
 export function init(view) {
   view.pressed = null;
@@ -78,6 +78,19 @@ export function render(view) {
       .when(Boolean(r.status) && r.status !== "quiet", (el) => el.child(block(t, r.status)));
   };
 
+  // The right-hand panel's way in: the open one is filled (neutral, never
+  // amber or teal); clicking it again closes the panel.
+  const toggle = (id, word) => {
+    const open = panelOpen(id);
+    return h_flex().id(`signal-toggle-${id}`).h(22).px(9).flex_none().items_center().rounded(4).cursor_pointer()
+      .text_size(11).font_bold().whitespace_nowrap()
+      .bg(open ? t.raised : CLEAR).text_color(open ? t.foreground : t.muted)
+      .when(!open, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => togglePanel(id))
+      .child(word);
+  };
+
   const root = layout(), sidebar = find(root, "sidebar"), w = window();
   // Clear the traffic lights when the sidebar is hidden or narrower than they are.
   const lights = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
@@ -94,5 +107,6 @@ export function render(view) {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => run("tab.new", space ? { space: space.id } : {}))
         .child("+")))
-    .child(div().flex_none().whitespace_nowrap().text_size(11).font_bold().text_color(t.muted).child(where));
+    .child(div().flex_none().whitespace_nowrap().text_size(11).font_bold().text_color(t.muted).child(where))
+    .child(h_flex().flex_none().ml(8).gap(4).items_center().child(toggle("files", "FILES")).child(toggle("shots", "SHOTS")));
 }

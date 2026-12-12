@@ -49,7 +49,7 @@ run "$H" "$REPO/install.sh" signal
 for f in layouts/signal.json mods/signal/main.js mods/signal/model.js themes/signal-dark.json themes/signal-light.json; do
   [ -f "$H/$f" ] || fail install_signal "missing $f"
 done
-python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); assert k["layout:signal"]["cmd-j"]=="signal.next-needs-you"; assert k["layout:index"]["cmd-j"]=="index.next-needs-you"; assert k["global"]["cmd-t"]=="tab.new"' "$H/keys.json" \
+python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); assert k["layout:signal"]["cmd-j"]=="signal.next-needs-you"; assert k["layout:signal"]["cmd-shift-s"]=="signal.shots"; assert k["layout:signal"]["cmd-shift-v"]=="signal.paste-shot"; assert k["layout:index"]["cmd-j"]=="index.next-needs-you"; assert k["global"]["cmd-t"]=="tab.new"' "$H/keys.json" \
   || fail install_signal "keys not merged"
 diff -r "$H/mods/index" "$TMP/signal.before/mods/index" >/dev/null && cmp -s "$H/layouts/index.json" "$TMP/signal.before/layouts/index.json" \
   || fail install_signal "touched Index"

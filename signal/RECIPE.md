@@ -36,7 +36,8 @@ The window has no system title bar. It is one row: the sidebar (280 px, min 44, 
 - a waiting tab that isn't shown is filled amber at 18%, semibold;
 - other tabs are `#1f2a3d` with `#9ca3af` text;
 - a "+" after the last tab opens a new tab;
-- on the right, "SPACE · MACHINE" in capitals (11 px bold, `#9ca3af`), e.g. "SITE · THIS COMPUTER".
+- on the right, "SPACE · MACHINE" in capitals (11 px bold, `#9ca3af`), e.g. "SITE · THIS COMPUTER";
+- after it, two toggles, "FILES" and "SHOTS" (22 px high, radius 4, 11 px bold, 4 px apart). The one whose panel is open is filled `#1f2a3d` with white text; clicking it again closes the panel. Never amber or teal.
 
 **The shown tab** fills the middle. A single pane is a bare terminal. Split panes are separated by 1 px lines and each gets a 26 px label: the program name, its status block, then its folder.
 
@@ -48,7 +49,15 @@ The window has no system title bar. It is one row: the sidebar (280 px, min 44, 
 - at the right, "NEXT: API ASKS" or "NEXT: DOCS · YOUR TURN": the agent ⌘J would go to (left out when nothing waits or it already has focus);
 - an amber block, dark text: "3 NEED YOU · ⌘J" (left out at 0). Clicking it or the "next" cell does what ⌘J does.
 
-Files and Changes live in a hidden 368 px panel on the right, shown by key.
+**The right-hand panel, 368 px, hidden until asked for,** holds Files, Changes and Shots. The toggles open Files and Shots; each of the three has a key.
+
+**Shots** is your screenshots folder (the one macOS saves to, else the Desktop): a header with "SCREENSHOTS" and the folder, then two columns of thumbnails, newest first, the latest 24, each with its age ("just now", "4m ago", "3h ago", "yesterday", "5d ago"). Images only (png, jpg, jpeg, heic). It updates as you take screenshots. Empty, it says "No screenshots in <folder>".
+
+- Drag a thumbnail onto any terminal and its path lands in that prompt.
+- Click one and it is pasted into the focused terminal.
+- ⇧⌘V pastes the newest without opening the panel; pressed again within 4 seconds, the one before.
+
+Click and ⇧⌘V leave the screenshot on your clipboard. A terminal on another machine gets a copy of the file, as with a file dropped from Finder.
 
 **Colors** (themes `signal-dark` and `signal-light`; the layout follows Herdr's appearance setting). Everything not listed is Index's Slate.
 
@@ -87,6 +96,8 @@ The UI font is Geist. Herdr ships it in one weight, so the mod brings Geist Semi
 | ⇧⌘J | `signal.dismiss` | Clear "your turn" on the focused agent |
 | ⇧⌘E | `signal.files` | Show or hide Files |
 | ⇧⌘G | `signal.changes` | Show or hide Changes |
+| ⇧⌘S | `signal.shots` | Show or hide Shots |
+| ⇧⌘V | `signal.paste-shot` | Paste the newest screenshot into the focused terminal |
 
 **Narrow sidebar** (under 160 px): a rail. The need-you count in amber, then one cell per space with a hairline between machines: an amber dot waits, a pulsing teal dot works, a small gray dot is idle. A waiting cell is filled amber; the current one is outlined.
 
@@ -96,18 +107,23 @@ The UI font is Geist. Herdr ships it in one weight, so the mod brings Geist Semi
 
 - `layouts/signal.json`: root `row`, `titlebar: none`, `ui_font: Geist`, themes by appearance.
   - `sidebar` column (280 px): `sidebar-top` (32 px, `role: top`), `sidebar-list` (`role: sidebar`).
-  - `work` column: `tabs` (40 px, window drag, `role: tabs`); `work-body` row with `main` (`tab: active`, pane frames with `gap: 1`, `radius: 0`, `lone: false`, a 26 px `signal` header) and the hidden `panel` column holding a `panel-body` stack of the shipped `files` and `changes` mods; `status` (30 px, `role: bar`).
-- `mods/signal/`: one mod, five roles chosen by `props().role` (a pane header gets `props().pane`).
+  - `work` column: `tabs` (40 px, window drag, `role: tabs`); `work-body` row with `main` (`tab: active`, pane frames with `gap: 1`, `radius: 0`, `lone: false`, a 26 px `signal` header) and the hidden `panel` column holding a `panel-body` stack of the shipped `files` and `changes` mods and a `signal` block with `role: shots`; `status` (30 px, `role: bar`).
+- `mods/signal/`: one mod, six roles chosen by `props().role` (a pane header gets `props().pane`).
   - `main.js` picks the role.
   - `model.js` and `turns.js` are byte-for-byte the files in `index/mods/index/`. `buildGroups({ flat: true })` gives the sidebar its rows; the tab bar calls it without `flat` and takes the current space's `tabs`. `tally()` gives the counters. `keyLabel(…, "layout:signal")` reads the key hint.
   - `sidebar.js` (counters, list, rail), `tabs.js`, `bar.js` (status bar; owns the key commands through `nextCommand()`), `pane.js`, `ui.js` (the status block and the bars), `colors.js` (the amber wash).
+  - `shots-model.js` (which files, their order, ages, thumbnail names, what a repeated ⇧⌘V means; no Herdr in it, so Node tests it) and `shots.js` (the panel). It reads the folder from `defaults read com.apple.screencapture location`, lists it with `find -H … -exec stat -f %m%t%N` (`-H` so a linked folder is followed), and reloads when `watchFolder` reports the folder or a file directly in it, and once a minute. `image()` only draws files inside Herdr's home, so each listed screenshot gets a 480 px copy from `sips` in `data/signal-shots/` there, named by its time and a hash of its path; each is made under a `part-` name and moved into place; copies no longer listed are deleted on the next load. Thumbnails are `.drag_paths([path])` sources. A paste puts the file on the clipboard with `osascript`, then runs `terminal.paste`. File names are passed as arguments, never through a shell.
   - `fonts/`: Geist SemiBold and Bold.
-- `herdr` functions: `spaces`, `agents`, `terminals`, `machines`, `panes`, `focused`, `layout`, `window`, `settings`, `keys`, `theme`, `home`, `props`, `shared`, `setShared`, `setAgentOrder`, `nextCommand`, `openOverlay`, `run`.
-- Commands it runs: `space.select`, `space.move`, `space.rename`, `space.new`, `tab.select`, `tab.move`, `tab.rename`, `tab.new`, `agent.focus`, `terminal.peek`, `layout.show`, `layout.hide`, `layout.select`, `app.settings`.
+- `herdr` functions: `spaces`, `agents`, `terminals`, `machines`, `panes`, `focused`, `layout`, `window`, `settings`, `keys`, `theme`, `home`, `props`, `shared`, `setShared`, `setAgentOrder`, `nextCommand`, `openOverlay`, `run`, `exec`, `appHome`, `checking`, `watchFolder`.
+- Commands it runs: `space.select`, `space.move`, `space.rename`, `space.new`, `tab.select`, `tab.move`, `tab.rename`, `tab.new`, `agent.focus`, `terminal.peek`, `layout.show`, `layout.hide`, `layout.select`, `app.settings`, `terminal.paste`.
 - The bars are three 2.5 px divs with `.loop("height", { from: 3.5, to: 10, period })` at 900, 1150 and 1400 ms.
 - Adapted from Herdr's shipped mods (Apache-2.0): drag-to-reorder from `spaces`; tab clicks, the tab menu and the traffic-light padding from `tabs`.
 
 ## Watch out
+
+- **The Shots panel keeps small copies of your latest 24 screenshots** in `~/.config/herdr-app/data/signal-shots/`. They are cleaned up while Signal is showing. If you delete a screenshot and never open Signal again, its copy stays there until you remove the folder.
+- **`find` exits non-zero when one file vanishes mid-listing,** which is what happens as macOS renames a new screenshot into place. Use what it printed anyway, and don't treat the gaps as deletions.
+- **`watchFolder` is recursive on macOS** and the default screenshot folder is the Desktop, so filter batches to the folder's direct children before reloading.
 
 - **Herdr refuses imports from outside a mod's folder.** That's why Signal carries copies of Index's `model.js` and `turns.js`. `tests/signal.test.js` fails when they differ: change both, or neither.
 - **Herdr's Geist has one weight.** `font_bold()` and `font_semibold()` do nothing with it. The bundled faces fix that, but Herdr loads a mod's fonts at start: after installing, restart Herdr once or the text stays thin. Once loaded, they apply to every layout that uses Geist, so Index's semibold text gets heavier too.
@@ -132,6 +148,7 @@ The UI font is Geist. Herdr ships it in one weight, so the mod brings Geist Semi
   - a space with one agent waiting and one working shows the amber block with teal bars beside it;
   - the tab bar lists the current space's tabs, numbered; clicking one shows it; "+" adds one;
   - `signal.next-needs-you` moves to the asking agent first; `signal.dismiss` on a finished one drops the count by one; `signal.files` shows and hides the panel.
+- On macOS, with a few screenshots in the folder: "SHOTS" opens the panel and fills; the thumbnails are newest first with ages; a new screenshot appears without reopening; dragging one onto a terminal, clicking one, and ⇧⌘V each put its path in a prompt.
 - With `appearance` set to `light`, the light theme shows and both blocks are readable.
 - Text set bold is visibly bold after a restart.
 - Switching to Index and back shows the same agents waiting.

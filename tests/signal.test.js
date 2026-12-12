@@ -131,3 +131,16 @@ test("signal's keys are its own section and its own commands", () => {
   assert.deepEqual(Object.keys(keys), ["layout:signal"]);
   assert.ok(Object.values(keys["layout:signal"]).every((v) => v.startsWith("signal.")));
 });
+
+// The Shots panel: its role, its place in the right-hand panel, its keys.
+test("the shots role, panel block and keys are wired", () => {
+  assert.equal(roleOf({ role: "shots" }), "shots");
+  const find = (n, id) => (n.id === id ? n : (n.children ?? []).map((c) => find(c, id)).find(Boolean));
+  const body = find(JSON.parse(read("signal/layouts/signal.json")), "panel-body");
+  assert.deepEqual(body.children.map((c) => c.id), ["files", "changes", "shots"]);
+  assert.deepEqual(body.children[2].content, { mod: "signal", props: { role: "shots" } });
+  const keys = JSON.parse(read("signal/keys.json"))["layout:signal"];
+  assert.equal(keys["cmd-shift-s"], "signal.shots");
+  assert.equal(keys["cmd-shift-v"], "signal.paste-shot");
+  assert.equal(keys["cmd-shift-g"], "signal.changes");
+});
