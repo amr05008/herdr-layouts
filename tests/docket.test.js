@@ -24,8 +24,8 @@ test("Claude Code's trust prompt: the cursor starts on No, and Yes is one down",
   assert.deepEqual(p.choices, ["No, exit", "Yes, I trust this folder"]);
   assert.equal(p.cursor, 0);
   const o = offer(p);
-  assert.deepEqual(keysFor(p, o.yes), ["down", "enter"]);
-  assert.deepEqual(keysFor(p, o.no), ["enter"]);
+  assert.deepEqual(keysFor(p, p, o.yes), ["down", "enter"]);
+  assert.deepEqual(keysFor(p, p, o.no), ["enter"]);
   assert.equal(o.more, 0);
 });
 
@@ -33,8 +33,8 @@ test("Antigravity's trust prompt: the same choices in the other order", () => {
   const p = parsePrompt(screen("antigravity-trust"));
   assert.deepEqual(p.choices, ["Yes, I trust this folder", "No, exit"]);
   const o = offer(p);
-  assert.deepEqual(keysFor(p, o.yes), ["enter"]);
-  assert.deepEqual(keysFor(p, o.no), ["down", "enter"]);
+  assert.deepEqual(keysFor(p, p, o.yes), ["enter"]);
+  assert.deepEqual(keysFor(p, p, o.no), ["down", "enter"]);
 });
 
 test("Antigravity's command prompt: numbers dropped, always-allow never offered", () => {
@@ -45,7 +45,7 @@ test("Antigravity's command prompt: numbers dropped, always-allow never offered"
   assert.equal(o.yes.label, "Yes, run command");
   assert.equal(o.no.label, "No, cancel");
   assert.equal(o.more, 2);
-  assert.deepEqual(keysFor(p, o.no), ["down", "down", "down", "enter"]);
+  assert.deepEqual(keysFor(p, p, o.no), ["down", "down", "down", "enter"]);
   assert.ok(p.context.includes("touch /tmp/demo/outside.txt"));
 });
 
@@ -54,12 +54,12 @@ test("a narrow terminal wraps long choices; the numbers keep the count right", (
   assert.equal(p.choices.length, 4);
   assert.equal(p.choices[1], "Yes, and always allow in this conversation for commands that start with 'touch'");
   assert.equal(p.choices[3], "No, cancel");
-  assert.deepEqual(keysFor(p, offer(p).no), ["down", "down", "down", "enter"]);
+  assert.deepEqual(keysFor(p, p, offer(p).no), ["down", "down", "down", "enter"]);
   // The cursor on the last choice: the wrapped lines above it are walked back over.
   const moved = screen("antigravity-command-narrow").replace("> 1. Yes, run", "  1. Yes, run").replace("  4. No, cancel", "> 4. No, cancel");
   const q = parsePrompt(moved);
   assert.equal(q.cursor, 3);
-  assert.deepEqual(keysFor(q, offer(q).yes), ["up", "up", "up", "enter"]);
+  assert.deepEqual(keysFor(q, q, offer(q).yes), ["up", "up", "up", "enter"]);
 });
 
 test("a prompt with only always-allow ways to say yes offers no yes", () => {
@@ -92,10 +92,74 @@ test("no prompt on screen: nothing is offered", () => {
 
 test("keys are refused when the screen no longer matches the card", () => {
   const p = parsePrompt(screen("claude-trust"));
-  assert.equal(keysFor(p, { index: 0, label: "Yes, I trust this folder" }), null);
-  assert.equal(keysFor(p, null), null);
-  assert.equal(keysFor(null, { index: 0, label: "No, exit" }), null);
-  assert.equal(keysFor({ ...p, cursor: -1 }, { index: 0, label: "No, exit" }), null);
+  const no = { index: 0, label: "No, exit" };
+  assert.deepEqual(keysFor(p, p, no), ["enter"]);
+  assert.equal(keysFor(p, p, { index: 0, label: "Yes, I trust this folder" }), null);
+  assert.equal(keysFor(p, p, null), null);
+  assert.equal(keysFor(null, p, no), null);
+  assert.equal(keysFor(p, null, no), null);
+  assert.equal(keysFor({ ...p, cursor: -1 }, p, no), null);
+});
+
+test("a different command with the same choices is a different prompt", () => {
+  const shown = parsePrompt(screen("antigravity-command"));
+  const now = parsePrompt(screen("antigravity-command").replaceAll("touch /tmp/demo/outside.txt", "rm -rf /tmp/demo"));
+  assert.deepEqual(now.choices.slice(0, 1), shown.choices.slice(0, 1));
+  assert.equal(keysFor(now, shown, offer(shown).yes), null);
+  // Claude Code boxes the command in dashed rules: it still counts as part of the prompt.
+  const cc = parsePrompt(screen("claude-command"));
+  assert.ok(cc.context.includes("touch /tmp/demo/x.txt"));
+  const other = parsePrompt(screen("claude-command").replace(" touch /tmp/demo/x.txt", " rm -rf /tmp/demo"));
+  assert.equal(keysFor(other, cc, offer(cc).yes), null);
+});
+
+test("Claude Code's command prompt: only the plain Yes and No are offered", () => {
+  const p = parsePrompt(screen("claude-command"));
+  assert.equal(p.choices.length, 4);
+  const o = offer(p);
+  assert.deepEqual([o.yes.label, o.no.label, o.more], ["Yes", "No", 2]);
+  assert.deepEqual(keysFor(p, p, o.no), ["down", "down", "down", "enter"]);
+  assert.deepEqual(askCard("approve Bash: touch /tmp/demo/x.txt", screen("claude-command")).prompt, p);
+});
+
+test("a choice that grants more than this one answer is never offered", () => {
+  const menu = (yes) => parsePrompt(`Proceed?\n\n> 1. ${yes}\n  2. No\n\nesc to cancel`);
+  for (const yes of [
+    "Yes, allow all edits during this session (shift+tab)",
+    "Yes, and switch to auto mode",
+    "Yes, for this session",
+    "Yes, permanently",
+    "Yes, and don't ask again for git commands",
+    "Yes, and anything else",
+    "Allow all",
+    "Yes, always",
+  ]) assert.equal(offer(menu(yes)).yes, null, yes);
+  assert.equal(offer(menu("Yes")).yes.label, "Yes");
+  assert.equal(offer(menu("Yes, run command")).yes.label, "Yes, run command");
+});
+
+test("an unnumbered menu is trusted only when every line is plainly a choice", () => {
+  // A wrapped choice: three lines, two choices. Nothing to count by, so no.
+  assert.equal(parsePrompt("> Yes, allow this command\n  always in this session\n  No, cancel\n\nesc to cancel"), null);
+  // The question drawn in the same column as the choices.
+  assert.equal(parsePrompt("  Allow deleting /etc/hosts?\n> No, cancel\n  Yes, allow once\n\nesc to cancel"), null);
+  assert.equal(parsePrompt("  Pick one:\n> No\n  Yes\n\nesc to cancel"), null);
+});
+
+test("an echoed message that looks like choices, above something else, is not a prompt", () => {
+  const s = "> Yes, go ahead and deploy, then\n  No more questions after that\n\nEnter reason to abort: _\nesc to cancel";
+  assert.equal(parsePrompt(s), null);
+  // Key hints too far below, or past a rule, don't count.
+  assert.equal(parsePrompt("> Yes\n  No\n\n\n\n\nesc to cancel"), null);
+  assert.equal(parsePrompt(`> Yes\n  No\n${"─".repeat(20)}\nesc to cancel`), null);
+  // The prompt must be the last thing on screen.
+  assert.equal(parsePrompt("> Yes\n  No\nesc to cancel\nmore\noutput\nbelow\nit"), null);
+});
+
+test("numbers out of turn mean a line is missing", () => {
+  assert.equal(parsePrompt("> 1. Yes\n  2. Always\n  4. No\n\nesc to cancel"), null);
+  assert.equal(parsePrompt("> 0. Yes\n  1. No\n\nesc to cancel"), null);
+  assert.equal(parsePrompt("  1. Yes\n> 3. No\n\nesc to cancel"), null);
 });
 
 test("a typed reply goes only to a finished agent", () => {
@@ -116,10 +180,25 @@ test("last message: Pi's is the last turn only, on a tall screen, far above the 
   assert.equal(lastMessage("pi", null, screen("pi-tall")).text, "Either works: paper for thinking, digital for searching.\nWhich do you use now?");
 });
 
-test("after a reply sent from a card, a reader starts below it", () => {
-  const s = "⏺ First answer.\n\n  paper or digital?\n\n  Either works.\n\n✻ Worked for 2s\n";
-  assert.equal(lastMessage("claude-code", null, s, "paper or digital?").text, "Either works.");
-  assert.match(lastMessage("claude-code", null, s).text, /^First answer/);
+test("after a reply sent from a card, Pi's reader starts below it; Claude Code's doesn't need to", () => {
+  const again = screen("pi-tall").replace("\n\n\n Either works", "\n\n Either works");
+  assert.match(lastMessage("pi", null, again).text, /^paper or digital\?/);
+  assert.equal(lastMessage("pi", null, again, "paper or digital?").text, "Either works: paper for thinking, digital for searching.\nWhich do you use now?");
+  const cc = "⏺ yes\n\n  That works.\n\n✻ Worked for 2s\n";
+  assert.equal(lastMessage("claude-code", null, cc, "yes").text, "yes\nThat works.");
+});
+
+test("prose that mentions a time doesn't end Claude Code's message", () => {
+  const s = "⏺ Started the job.\n\n I waited for 2s and saw data loss.\n\n  Should I retry?\n\n✻ Cooked for 9s\n";
+  assert.equal(lastMessage("claude-code", null, s).text, "Started the job.\nI waited for 2s and saw data loss.\nShould I retry?");
+});
+
+test("a Pi message longer than the reader's cap is marked partial", () => {
+  const long = Array.from({ length: 20 }, (_, i) => ` line ${i}`).join("\n");
+  const s = `${"─".repeat(20)}\n${long}\n\n${"─".repeat(20)}\n\n${"─".repeat(20)}\n`;
+  const m = lastMessage("pi", null, s);
+  assert.deepEqual([m.partial, m.long], [true, true]);
+  assert.equal(lastMessage("pi", null, screen("pi-tall")).partial, false);
 });
 
 test("the card says the title once, even when the screen repeats it", () => {

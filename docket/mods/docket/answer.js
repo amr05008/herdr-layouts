@@ -5,13 +5,17 @@
 // exit", Antigravity's on "Yes"). The cursor is moved to the wanted line,
 // then Enter.
 
-// `prompt` is parsePrompt()'s result as read just now; `want` is the choice
-// the card showed ({ index, label }). Null when anything is off: the screen
-// changed since the card was drawn, or the cursor can't be placed.
-export function keysFor(prompt, want) {
-  if (!prompt || !want) return null;
-  const { choices, cursor } = prompt;
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// `now` is parsePrompt()'s result as read just now; `shown` is the prompt the
+// card was drawn from; `want` is the choice clicked ({ index, label }). Null
+// when anything is off. The whole prompt must match, choices and the lines
+// above them: two different commands offer the same "Yes, run command".
+export function keysFor(now, shown, want) {
+  if (!now || !shown || !want) return null;
+  const { choices, cursor } = now;
   if (!Number.isInteger(cursor) || cursor < 0 || cursor >= choices.length) return null;
+  if (!same(choices, shown.choices) || !same(now.context, shown.context)) return null;
   if (choices[want.index] !== want.label) return null;
   const by = want.index - cursor;
   return [...Array(Math.abs(by)).fill(by > 0 ? "down" : "up"), "enter"];

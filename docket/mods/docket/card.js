@@ -23,20 +23,33 @@ const LANDED_MS = 5000; // an answer that hasn't moved the agent by now may not 
 const open = (address) => run(...jumpCommand(address, agents()));
 const fail = (c, what) => { c.busy = false; c.error = what; };
 
+// The agent's status as its core reports it: { state, kind, msg, app } or null.
+async function statusOf(address) {
+  const got = await hc(["get", "--json", address]);
+  try {
+    const status = JSON.parse(got.stdout)?.status;
+    return status && typeof status === "object" ? status : null;
+  } catch {
+    return null; // an older core: no status object
+  }
+}
+
 // What the agent's status and screen say, as a card: { ask } for a prompt,
 // { turn } for a finished agent's last message, or neither (unreadable).
 async function read(w, agent, after) {
-  const [got, shown] = await Promise.all([
-    hc(["get", "--json", w.address]),
+  const [status, shown] = await Promise.all([
+    statusOf(w.address),
     hc(["read", "--lines", w.status === "asks" ? "0" : HISTORY, w.address]),
   ]);
   if (shown.code !== 0) return {};
-  let status = null;
-  try { status = JSON.parse(got.stdout)?.status; } catch { /* an older core: no status object */ }
-  const msg = typeof status === "object" ? status?.msg : null;
-  if (w.status === "asks") return { ask: askCard(msg, shown.stdout), said: msg };
+  const msg = status?.msg ?? null;
+  // Only a terminal that is blocked right now has a prompt to answer. A
+  // helper that errored also "asks" (model.js), with whatever is on screen.
+  if (w.status === "asks") return { ask: status?.state === "blocked" ? askCard(msg, shown.stdout) : null, said: msg };
   return { turn: lastMessage(status?.app ?? agent?.app, msg, shown.stdout, after) };
 }
+
+const replyable = (c) => Boolean(c.turn) && !c.turn.partial;
 
 // Brings view.cards in line with who waits now: drops cards whose agent has
 // moved on, and reads the ones that are new or whose state changed. Called
@@ -51,28 +64,35 @@ export function sync(view, cx) {
     if (live.has(address)) continue;
     c.input?.release();
     view.cards.delete(address);
+    view.replied.delete(address);
     dirty = true;
   }
   for (const w of ws) {
     const agent = list.find((a) => a.address === w.address);
     const key = cardKey(agent?.status ?? w.status, agent?.since);
     const c = view.cards.get(w.address);
-    if (c?.key === key) {
+    if (c && c.key === key) {
       if (c.sentAt && !c.error && now - c.sentAt > LANDED_MS) {
         fail(c, "That may not have landed. Open it to check.");
         dirty = true;
       }
       continue;
     }
-    const next = { key, loading: true, input: c?.input ?? null, expanded: false, notice: c?.notice ?? null };
+    // A new state is a new card. The old one's text box goes with it, draft
+    // and all: a draft written for one message must not be sent to the next.
+    c?.input?.release();
+    // `reread` is set when an answer was refused because the prompt changed:
+    // that one re-read says so. A later state starts clean.
+    const next = { key, loading: true, input: null, expanded: false, notice: c?.reread ? c.notice : null };
     view.cards.set(w.address, next);
     dirty = true;
     cx.spawn(async (cx) => {
       let data = {};
       try { data = await read(w, agent, view.replied.get(w.address)); } catch (e) { console.log(`docket: reading ${w.address} failed: ${e}`); }
       if (view.cards.get(w.address) !== next) return; // changed again meanwhile
+      view.replied.delete(w.address); // it applied to this read only
       Object.assign(next, data, { loading: false });
-      if (next.turn && !next.input) {
+      if (replyable(next)) {
         next.input = InputState.new({ placeholder: `Reply to ${w.space_name}…` });
         next.input.on("submit", (_e, cx) => reply(view, w, cx));
       }
@@ -84,28 +104,34 @@ export function sync(view, cx) {
   if (dirty || view.sent.length !== before) cx.notify();
 }
 
-// "Yes" or "No" on a prompt: read the screen again, and only if the choice
-// is still where the card showed it, move the cursor to it and press Enter.
+// A card takes one answer. Once something went out it is locked until the
+// agent moves on (the card goes) or the answer is found not to have landed.
+const locked = (c) => !c || c.loading || c.busy || Boolean(c.sentAt) || Boolean(c.error);
+
+// "Yes" or "No" on a prompt. Just before the keys go out, the agent must
+// still be blocked on the same question and showing exactly the prompt the
+// card was drawn from; then the cursor is moved to the choice and Enter
+// pressed. Anything else sends nothing and reads the agent again.
 function choose(view, entry, which, cx) {
   const c = view.cards.get(entry.address);
   const want = c?.ask?.[which];
-  if (!want || c.busy) return;
+  if (!want || locked(c)) return;
   c.busy = true;
-  c.error = null;
   cx.spawn(async (cx) => {
     try {
-      const shown = await hc(["read", entry.address]);
-      const keys = shown.code === 0 ? keysFor(parsePrompt(shown.stdout), want) : null;
-      if (!keys) {
+      const [status, shown] = await Promise.all([statusOf(entry.address), hc(["read", "--lines", "0", entry.address])]);
+      const current = view.cards.get(entry.address) === c;
+      const asking = status?.state === "blocked" && (status.msg ?? null) === (c.said ?? null);
+      const keys = current && asking && shown.code === 0 ? keysFor(parsePrompt(shown.stdout), c.ask.prompt, want) : null;
+      if (!current) c.busy = false; // sync() already replaced this card
+      else if (!keys) {
         // Nothing went out. Read it again so the card shows the prompt as it is now.
-        c.busy = false;
-        c.notice = "The prompt changed, so nothing was sent.";
-        c.key = null;
-      }
-      else {
+        Object.assign(c, { busy: false, loading: true, key: null, reread: true, notice: "The prompt changed, so nothing was sent." });
+        sync(view, cx);
+      } else {
         const r = await hc(["keys", entry.address, ...keys]);
         if (r.code !== 0) fail(c, "The answer didn't go through. Open it to answer.");
-        else { c.notice = null; sent(view, c, entry, want.label, c.ask.title); }
+        else sent(view, c, entry, want.label, c.ask.title);
       }
     } catch (e) {
       fail(c, "The answer didn't go through. Open it to answer.");
@@ -117,27 +143,36 @@ function choose(view, entry, which, cx) {
 }
 
 // A typed reply to a finished agent. `hc send` types it and presses Enter.
+// Only from a card whose whole message is on show: Enter in a text box that
+// is no longer drawn (the message turned out long, or was cut) sends nothing.
 function reply(view, entry, cx) {
   const c = view.cards.get(entry.address);
-  const text = c?.input?.value().trim();
-  if (!text || c.busy) return;
+  if (locked(c) || !replyable(c) || (c.turn.long && !c.expanded) || !c.input) return;
+  const text = c.input.value().trim();
+  if (!text) return;
   const status = agents().find((a) => a.address === entry.address)?.status;
   if (!mayReply(status)) {
+    c.input.blur();
     fail(c, "It isn't waiting for a reply any more.");
     cx.notify();
     return;
   }
   c.busy = true;
-  c.error = null;
   cx.spawn(async (cx) => {
     try {
-      const r = await hc(["send", entry.address, text]);
-      if (r.code !== 0) fail(c, "The reply didn't go through. Open it to reply.");
-      else {
-        c.input.set_value("");
-        c.input.blur(); // the keyboard goes back to the terminal
+      // "--": a reply may start with a dash, and must not be read as a flag.
+      const r = await hc(["send", "--", entry.address, text]);
+      const current = view.cards.get(entry.address) === c; // else its text box is already released
+      if (r.code !== 0) {
+        if (current) c.input.blur();
+        fail(c, "The reply didn't go through. Open it to reply.");
+      } else {
         view.replied.set(entry.address, text);
         sent(view, c, entry, text, null);
+        if (current) {
+          c.input.set_value("");
+          c.input.blur(); // the keyboard goes back to the terminal
+        }
       }
     } catch (e) {
       fail(c, "The reply didn't go through. Open it to reply.");
@@ -148,8 +183,10 @@ function reply(view, entry, cx) {
   cx.notify();
 }
 
+// Records an answer. The card stays locked (sentAt) until the agent moves on.
 function sent(view, c, entry, text, question) {
   c.busy = false;
+  c.notice = null;
   c.sentAt = Date.now();
   view.sent.push({ address: entry.address, name: entry.name ?? entry.space_name, helper: entry.helper ?? null, text, question, at: c.sentAt });
 }
@@ -202,8 +239,8 @@ export function card(view, e, c, focused, t) {
       .when(a.context.length > 0, (x) => x.child(v_flex().px(8).py(6).gap(1).rounded(5).bg(t.background).font_family("Geist Mono").text_size(12).text_color(t.muted)
         .children(a.context.map((l) => div().min_w(0).truncate().child(l)))))
       .child(h_flex().flex_wrap().gap(6)
-        .when(Boolean(a.yes), (x) => x.child(button(t, `docket-yes-${e.address}`, a.yes.label, (cx) => choose(view, e, "yes", cx), { off: c.busy })))
-        .when(Boolean(a.no), (x) => x.child(button(t, `docket-no-${e.address}`, a.no.label, (cx) => choose(view, e, "no", cx), { off: c.busy })))
+        .when(Boolean(a.yes), (x) => x.child(button(t, `docket-yes-${e.address}`, a.yes.label, (cx) => choose(view, e, "yes", cx), { off: locked(c) })))
+        .when(Boolean(a.no), (x) => x.child(button(t, `docket-no-${e.address}`, a.no.label, (cx) => choose(view, e, "no", cx), { off: locked(c) })))
         .when(a.more > 0, (x) => x.child(button(t, `docket-more-${e.address}`, `${a.more} more in terminal`, () => open(e.address), { quiet: true }))));
   }
 
@@ -222,7 +259,7 @@ export function card(view, e, c, focused, t) {
     .when(Boolean(c.turn.partial), (x) => x.child(h_flex().gap(8).items_center().child(go).child(note(t, "The rest is in the terminal"))))
     .when(!held && !c.turn.partial && Boolean(c.input), (x) => x.child(h_flex().gap(6).items_center()
       .child(Input.new(c.input).flex_1().min_w(0).h(26).px(8).rounded(5).border_1().border_color(t.border).bg(t.background).text_size(12).text_color(t.foreground))
-      .child(button(t, `docket-send-${e.address}`, "Send", (cx) => reply(view, e, cx), { off: c.busy }))))
+      .child(button(t, `docket-send-${e.address}`, "Send", (cx) => reply(view, e, cx), { off: locked(c) }))))
     .child(h_flex().gap(6).child(clear).child(button(t, `docket-term-${e.address}`, "Open", () => open(e.address), { quiet: true })));
 }
 

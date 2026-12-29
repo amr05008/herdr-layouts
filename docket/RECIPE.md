@@ -54,10 +54,11 @@ No amber, no teal and no blue-black: those are Signal's.
 - **Reading an agent.** A card reads its agent once when it starts waiting and again when the agent's state changes: `hc get --json` for the status and `hc read` for the screen. Never on a timer.
   - An ask's title is the status's `msg`. Herdr cuts it at about 80 characters, so the choices and the full command come from the screen.
   - A finished Antigravity agent's status carries its last message. Claude Code and Pi report only `done`, so theirs is cut out of the screen, each by its own reader.
-- **What counts as a prompt.** A block of two or more lines that start in the same column, one of them under a cursor (`❯` or `>`), with key hints within two lines below ("enter to confirm", "esc to cancel", "↑/↓ Navigate"). Numbered choices must count up from 1. Anything else is "can't read the screen".
-- **Which choices are offered.** The first that starts with yes (or allow, approve, accept, trust) and the first that starts with no (or deny, reject, cancel, decline). A choice that says "always", "don't ask again", "persist" or "remember" is never offered: it is counted in "N more in terminal".
-- **Answering a prompt.** Read the screen again. If the choice is still at the same place with the same words, press up or down from the cursor to it, then Enter. Otherwise send nothing and say "The prompt changed."
-- **Answering a finished agent.** `hc send <terminal> <text>`, only while the agent is `done` or `idle`. Then the box gives the keyboard back to the terminal.
+- **What counts as a prompt.** A block of two or more lines that start in the same column, one of them under a cursor (`❯` or `>`). The first line under it, at most a blank line away, is the key hints ("enter to confirm", "esc to cancel", "↑/↓ Navigate"), and at most three lines follow the block: the prompt is the last thing on screen. Numbered choices must count up from 1 with none missing; a long one may wrap onto two more lines. An unnumbered menu has nothing to count by, so every line of it must start "Yes" or "No" and not end in "?" or ":". Anything else is "can't read the screen".
+- **Which choices are offered.** The first that starts with yes (or allow, approve, accept, trust) and the first that starts with no (or deny, reject, cancel, decline). A choice that grants more than this one answer is never offered and is counted in "N more in terminal": any "Yes, and …", and anything that says always, don't ask again, persist, remember, permanently, allow all, for this session, auto mode or switch to.
+- **Answering a prompt.** Read the status and the screen again. The agent must still be blocked with the same status message, and the screen must show exactly the prompt the card was drawn from: the same choices and the same lines above them (two different commands offer the same "Yes"). Then press up or down from the cursor to the choice, and Enter. Otherwise send nothing, say "The prompt changed, so nothing was sent." and read the agent again.
+- **Answering a finished agent.** `hc send -- <terminal> <text>` (the `--` lets a reply start with a dash), only while the agent is `done` or `idle` and the card shows its whole message. Then the box gives the keyboard back to the terminal.
+- **One answer per card.** Once something has gone out, the card's buttons are off until the agent moves on. A new state is a new card with a new, empty text box: a draft written for one message is never sent to the next.
 - **After an answer,** if the agent hasn't changed state in 5 seconds the card says the answer may not have landed.
 - **Keys** are Signal's six, in a `layout:docket` section:
 
@@ -79,7 +80,7 @@ No amber, no teal and no blue-black: those are Signal's.
   - `card.js`: `sync()` (who waits now, what to read), `choose()` and `reply()` (the two answers), and the drawing.
   - Three files with no Herdr in them, tested by Node:
     - `question.js`: `parsePrompt(screen)` gives the choices, the cursor and the lines above; `offer()` picks the yes and the no; `askCard()` is what the card shows.
-    - `answer.js`: `keysFor(prompt, want)` gives the keys or null; `mayReply(status)`.
+    - `answer.js`: `keysFor(now, shown, want)` gives the keys, or null unless the prompt on screen is the one the card showed; `mayReply(status)`.
     - `readers.js`: `lastMessage(app, msg, screen)` and `clip()`.
   - `queue.js`: `cards()` (the numbered entries) and `rest()` (the groups without waiting spaces).
 - `herdr` functions beyond Signal's: `hc`, `focused`. From `gpui-base`: `InputState`, `Input`.
@@ -93,15 +94,16 @@ No amber, no teal and no blue-black: those are Signal's.
 - **A finished agent is `done`, not `idle`.** `hc send --if idle` refuses it.
 - **`InputState.new()` needs a live host call:** make it in a task or a handler, never in `render`.
 - **Pi marks nothing between your prompt and its reply.** With no tool call or rule before the message, the card can start with your own prompt. Its reader takes at most 14 lines.
-- **A reader sees the screen plus 60 lines of history.** A last message longer than that reads as "couldn't read", and the card offers Open.
-- **A helper has no state time,** so its card is read once per appearance. A helper that asks twice in a row without leaving "blocked" keeps its first card until it does.
+- **A reader sees the screen plus 60 lines of history.** A last message longer than that reads as "couldn't read", and the card offers Open. Pi's reader stops at 14 lines and says the rest is in the terminal.
+- **An errored helper "asks" too** (Index's rule). It isn't blocked, so its card never offers an answer, only Open.
+- **A helper has no state time,** so its card is read once per appearance. A helper that asks twice in a row without leaving "blocked" keeps its first card; clicking it sends nothing (the prompt no longer matches) and reads the new one.
 - **A space with one agent waiting and another working** shows only its card; the working one is counted but not listed.
 - **Agents started by typing in a shell report no status,** here as in Signal. They get no card.
 - Everything in [Signal's "Watch out"](../signal/RECIPE.md#watch-out) applies: imports can't cross mod folders, key commands reach only shown copies, the bold fonts load at start, the installer is needed for themes.
 
 ## Done when
 
-- `npm test` passes: the model copies match Index's; the three prompt fixtures parse; Claude Code's trust prompt answers yes with down then Enter and Antigravity's with Enter; no "always" choice is ever offered; keys are refused when the screen no longer matches; each theme uses its waiting color only for waiting and its working color only for working, and neither is Signal's.
+- `npm test` passes: the model copies match Index's; the prompt fixtures parse (both trust prompts, both command prompts, a wrapped one); Claude Code's trust prompt answers yes with down then Enter and Antigravity's with Enter; no choice that grants a standing permission is ever offered; keys are refused when the prompt differs in any line, when numbers skip, when an unnumbered menu has a line that isn't a plain yes or no, and when the key hints aren't right under the choices; each theme uses its waiting color only for waiting and its working color only for working, and neither is Signal's.
 - `herdr-app check mods/docket` passes and sends nothing. After `layout.switch {"name":"docket"}`, `herdr-app status` shows no errors.
 - In a staged window (Index's recipe says how; use `docket`) with one agent at a command prompt, one at a trust prompt, one finished, two working and one idle:
   - the docket lists three numbered cards in ⌘J order and the counters read 3 / 2 / 1;

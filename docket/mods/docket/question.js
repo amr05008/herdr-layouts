@@ -5,13 +5,22 @@
 // them and a line of key hints underneath. The block is all this file trusts:
 // if it can't find one whole, it returns null and the card offers Open only.
 
-const RULE = /^[\s─━═-]{8,}$/;
+const RULE = /^[\s─━═╌┄-]{8,}$/;
+const DASHED = /^\s*[╌┄]{8,}\s*$/;
 const CURSOR = /^(\s*)[❯>›▶]\s+(?=\S)/;
 // The key hints under a real prompt. Ordinary output doesn't say these.
 const HINT = /enter to confirm|esc to cancel|↑\/↓\s*navigate/i;
-const ALWAYS = /\balways\b|don['’]?t ask again|\bpersist|\bremember\b/i;
+// A choice that grants more than this one answer: a standing permission or a
+// change of mode. "Yes, and …" is always one of these, whatever follows.
+const ALWAYS = /\balways\b|don['’]?t ask again|\bpersist|\bremember\b|\bpermanently\b|\ballow all\b|\bfor all\b|\b(for|during) (this|the) (session|conversation)\b|\bevery time\b|\bfrom now on\b|\bauto mode\b|\bswitch to\b|^yes,?\s+and\b/i;
 const YES = /^(yes|allow|approve|accept|trust)\b/i;
 const NO = /^(no|deny|reject|cancel|decline)\b/i;
+// An unnumbered menu has nothing to count its lines by, so every line must
+// plainly be a choice: it starts "Yes" or "No" and isn't a question or a
+// heading. A wrapped choice or a question drawn in the same column fails this.
+const PLAIN = /^(yes|no)\b/i;
+const HINT_WITHIN = 2; // raw lines under the last choice in which the key hints must start
+const TAIL = 3; // non-blank lines allowed under the choices: the prompt is at the bottom
 
 const lines = (screen) => (screen ?? "").split("\n").map((l) => l.replace(/\s+$/, ""));
 
@@ -30,14 +39,15 @@ function numberedAt(ls, at, col) {
     return m && /^\s*$/.test(lead) ? { n: Number(m[1]), label: m[2].trim() } : null;
   };
   const here = number(at);
-  if (!here) return null;
+  if (!here || here.n < 1) return null;
   const wrapped = (i) => !blank(ls[i]) && !RULE.test(ls[i]) && !HINT.test(ls[i]) && !number(i);
   const labels = [here.label];
   let first = at, last = at, n = here.n;
   for (let i = at + 1, extra = 0; ; i++) {
     const c = number(i);
     if (c?.n === n + 1) { labels.push(c.label); n++; extra = 0; last = i; }
-    else if (!c && wrapped(i) && extra < 2) { labels[labels.length - 1] += ` ${ls[i].trim()}`; extra++; last = i; }
+    else if (c) return null; // a number out of turn: a line is missing
+    else if (wrapped(i) && extra < 2) { labels[labels.length - 1] += ` ${ls[i].trim()}`; extra++; last = i; }
     else break;
   }
   for (let want = here.n - 1, i = at - 1; want >= 1; want--) {
@@ -67,6 +77,7 @@ function blockAt(ls, at) {
   if (last === first) return null;
   const labels = [];
   for (let i = first; i <= last; i++) labels.push(ls[i].slice(col).trim());
+  if (!labels.every((l) => PLAIN.test(l) && !/[?:]$/.test(l))) return null;
   return { first, last, labels, cursor: at - first };
 }
 
@@ -78,10 +89,17 @@ export function parsePrompt(screen) {
     if (!CURSOR.test(ls[i])) continue;
     const b = blockAt(ls, i);
     if (!b) continue;
-    const after = ls.slice(b.last + 1).filter((l) => l.trim()).slice(0, 2);
-    if (!after.some((l) => HINT.test(l))) continue;
+    // The key hints are the first thing under the choices, at most a blank
+    // line away, and the whole prompt is the last thing on screen. An echoed
+    // message that merely looks like choices, further up, has neither.
+    const under = ls.slice(b.last + 1, b.last + 1 + HINT_WITHIN).find((l) => l.trim());
+    if (!under || RULE.test(under) || !HINT.test(under)) continue;
+    if (ls.slice(b.last + 1).filter((l) => l.trim()).length > TAIL) continue;
+    // The lines above the choices, back to a solid rule: what is being asked
+    // about. A dashed rule (Claude Code boxes the command in them) is skipped.
     const context = [];
-    for (let j = b.first - 1; j >= 0 && context.length < 4 && b.first - j <= 8; j--) {
+    for (let j = b.first - 1; j >= 0 && context.length < 5 && b.first - j <= 12; j--) {
+      if (DASHED.test(ls[j])) continue;
       if (RULE.test(ls[j])) break;
       if (ls[j].trim()) context.unshift(ls[j].trim());
     }
@@ -118,5 +136,7 @@ export function askCard(msg, screen) {
   // The screen often repeats the title ("Trust this folder?"): say it once.
   const plain = (l) => l.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const context = prompt.context.filter((l) => plain(l) !== plain(title));
-  return { title, context, ...offered };
+  // `prompt` is kept whole: an answer goes out only if the screen still shows
+  // exactly this prompt (answer.js).
+  return { title, context, prompt, ...offered };
 }
