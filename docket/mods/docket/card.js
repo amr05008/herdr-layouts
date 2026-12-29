@@ -64,9 +64,11 @@ export function sync(view, cx) {
     if (live.has(address)) continue;
     c.input?.release();
     view.cards.delete(address);
-    view.replied.delete(address);
     dirty = true;
   }
+  // A reply is remembered while its agent works, for the read that follows
+  // (below). Forgotten only when the terminal is gone.
+  for (const address of view.replied.keys()) if (!list.some((a) => a.address === address)) view.replied.delete(address);
   for (const w of ws) {
     const agent = list.find((a) => a.address === w.address);
     const key = cardKey(agent?.status ?? w.status, agent?.since);
@@ -175,6 +177,7 @@ function reply(view, entry, cx) {
         }
       }
     } catch (e) {
+      if (view.cards.get(entry.address) === c) c.input.blur();
       fail(c, "The reply didn't go through. Open it to reply.");
       console.log(`docket: replying to ${entry.address} failed: ${e}`);
     }
