@@ -31,12 +31,13 @@ The window has no system title bar. It is one row: the sidebar (280 px, min 44, 
 
 **Tab bar, 40 px** (`#0d1320`, hairline below, you can drag the window by it):
 
-- one tab per tab of the current space, 30 px tall, radius 6, 4 px apart: a two-digit number ("01", Geist Mono 11 px, `#5b6475`), the name (13 px, truncated at 220 px), then the status block (none for an idle tab). The name is the one you gave the tab, else its agent's title, else its program ("zsh");
+- tabs share the available width equally, 84–230 px each, 30 px tall, radius 6, 4 px apart. Five fit in 436 px; scroll below that. Each shows a two-digit number ("01", Geist Mono 11 px), the name (13 px, truncated), then the status block (none for idle). Below 200 px, a dot replaces the block. Hover for full title and status;
+- use the name you gave the tab, else its agent's title without a leading "π - ", else its program ("zsh");
 - the shown tab is `#0b1019` with a 2 px `#f3f4f6` line across its top, semibold;
 - a waiting tab that isn't shown is filled amber at 18%, semibold;
 - other tabs are `#1f2a3d` with `#9ca3af` text;
-- a "+" after the last tab opens a new tab;
-- on the right, "SPACE · MACHINE" in capitals (11 px bold, `#9ca3af`), e.g. "SITE · THIS COMPUTER";
+- a pinned "+" outside the scrolling strip opens a new tab;
+- only when the sidebar is hidden, "SPACE · MACHINE" in capitals, truncated at 145 px;
 - after it, two toggles, "FILES" and "SHOTS" (22 px high, radius 4, 11 px bold, 4 px apart). The one whose panel is open is filled `#1f2a3d` with white text; clicking it again closes the panel. Never amber or teal.
 
 **The shown tab** fills the middle. A single pane is a bare terminal. Split panes are separated by 1 px lines and each gets a 26 px label: the program name, its status block, then its folder.
@@ -144,7 +145,7 @@ The UI font is Geist. Herdr ships it in one weight, so the mod brings Geist Semi
 - `herdr-app check mods/signal` passes, and after `layout.switch {"name":"signal"}`, `herdr-app status` shows no errors.
 - With one agent that asks, two that finished, two working and two idle:
   - the counters read 3 / 2 / 2 and the status bar's block reads "3 NEED YOU";
-  - the asking row and tab say "ASKS" on amber; a finished one says "YOUR TURN" until you reply or press ⇧⌘J; a working one has moving bars on teal; an idle one reads "IDLE <age>" in gray;
+  - the asking row and full-width tab say "ASKS" on amber; a finished one says "YOUR TURN" until you reply or press ⇧⌘J; a working one has moving bars on teal; an idle one reads "IDLE <age>" in gray;
   - a space with one agent waiting and one working shows the amber block with teal bars beside it;
   - the tab bar lists the current space's tabs, numbered; clicking one shows it; "+" adds one;
   - `signal.next-needs-you` moves to the asking agent first; `signal.dismiss` on a finished one drops the count by one; `signal.files` shows and hides the panel.
