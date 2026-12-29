@@ -1,0 +1,10 @@
+{
+  "layout:docket": {
+    "cmd-j": "docket.next-needs-you",
+    "cmd-shift-j": "docket.dismiss",
+    "cmd-shift-e": "docket.files",
+    "cmd-shift-g": "docket.changes",
+    "cmd-shift-s": "docket.shots",
+    "cmd-shift-v": "docket.paste-shot"
+  }
+}

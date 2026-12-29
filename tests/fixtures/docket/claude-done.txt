@@ -1,0 +1,18 @@
+❯ Run exactly this shell command and nothing else first: touch /tmp/demo/outside.txt   Then ask me one short question about what to do next, and
+  stop. Do not edit any file in this repo.
+
+  Ran 1 shell command
+  ⎿  1 skill available
+
+⏺ The touch ran without error, so the probe file at /tmp/demo/outside.txt should now exist. I didn't check
+  that it's there.
+
+  What should I do next: check that the file exists, or leave it and go on to something else?
+
+✻ Sautéed for 3s · done 7:33 AM
+
+────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────
+  [Haiku 5.5] 📁 demo | 🌿 main
+  ⏵⏵ auto mode on (shift+tab to cycle)
