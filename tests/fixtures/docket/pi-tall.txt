@@ -1,0 +1,64 @@
+ Reply with one sentence about what a notes folder is for, then ask me one short question, and stop.
+
+
+────────────────────────────────────────────────────────────────────────────────
+ Update Available
+ New version 1.12.0 is available. Run pi update
+────────────────────────────────────────────────────────────────────────────────
+
+ A notes folder keeps ideas, observations, and reference material organized for later use.
+
+ What do you want to capture?
+
+
+ paper or digital?
+
+
+ Either works: paper for thinking, digital for searching.
+
+ Which do you use now?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────
+/tmp/demo/notes (main)
+↑3.1k ↓27 $0.026 (sub) 1.1%/272k (auto)

@@ -1,0 +1,16 @@
+ Use a shell command to create a file named probe.txt containing the word hello. Then ask me one short question about what to do next, and stop.
+
+────────────────────────────────────────────────────────────────────────────────
+ $ printf 'hello\n' > probe.txt (timeout 10s)
+
+ Took 0.1s
+
+ Created probe.txt containing hello.
+
+ What’s next?
+
+────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────
+/tmp/demo/pi (main)
+↑3.9k ↓55 R3.1k $0.035 (sub) 1.5%/272k (auto)                    gpt-6.3-astra • medium

@@ -21,7 +21,7 @@ run() { # run <home> <args...>  → sets rc, output in $TMP/out
 
 # install_lists
 run "$TMP/none" "$REPO/install.sh"
-[ "$rc" -eq 0 ] && grep -q '^index$' "$TMP/out" && grep -q '^signal$' "$TMP/out" || fail install_lists "rc=$rc $(cat "$TMP/out")"
+[ "$rc" -eq 0 ] && grep -q '^index$' "$TMP/out" && grep -q '^signal$' "$TMP/out" && grep -q '^docket$' "$TMP/out" || fail install_lists "rc=$rc $(cat "$TMP/out")"
 ok install_lists
 
 # install_unknown
@@ -54,6 +54,19 @@ python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); assert k["layout:si
 diff -r "$H/mods/index" "$TMP/signal.before/mods/index" >/dev/null && cmp -s "$H/layouts/index.json" "$TMP/signal.before/layouts/index.json" \
   || fail install_signal "touched Index"
 ok install_signal
+
+# install_docket (a third layout lands beside the others and leaves them alone)
+cp -R "$H" "$TMP/docket.before"
+run "$H" "$REPO/install.sh" docket
+[ "$rc" -eq 0 ] || fail install_docket "rc=$rc $(cat "$TMP/out")"
+for f in layouts/docket.json mods/docket/main.js mods/docket/card.js mods/docket/question.js themes/docket-dark.json themes/docket-light.json; do
+  [ -f "$H/$f" ] || fail install_docket "missing $f"
+done
+python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); assert k["layout:docket"]["cmd-j"]=="docket.next-needs-you"; assert k["layout:signal"]["cmd-j"]=="signal.next-needs-you"; assert k["layout:index"]["cmd-j"]=="index.next-needs-you"' "$H/keys.json" \
+  || fail install_docket "keys not merged"
+diff -r "$H/mods/signal" "$TMP/docket.before/mods/signal" >/dev/null && diff -r "$H/mods/index" "$TMP/docket.before/mods/index" >/dev/null \
+  || fail install_docket "touched Signal or Index"
+ok install_docket
 
 # install_rerun
 cp "$H/keys.json" "$TMP/keys.before"; baks=$(ls "$H" | grep -c '^keys.json.bak-' || true)
