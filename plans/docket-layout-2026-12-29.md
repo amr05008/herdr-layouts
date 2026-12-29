@@ -1,6 +1,6 @@
 # Docket: answer agents from the list — design
 
-Date: 2026-12-29 · Status: approved by Aaron and built 2026-12-29 (trust prompts accepted and a reply sent from the cards by Aaron in a staged window; declining a command from a card, a helper's prompt and another machine not yet tried) · Herdr app 0.1.21, core 0.1.23 · Builds on `plans/signal-layout-2026-11-20.md`
+Date: 2026-12-29 · Status: approved by Aaron and built 2026-12-29 (trust prompts accepted and a reply sent from the cards by Aaron in a staged window; declining a command from a card, a helper's prompt and another machine not yet tried). Three review rounds then tightened what counts as a prompt and when an answer is sent; `docket/RECIPE.md` is current · Herdr app 0.1.21, core 0.1.23 · Builds on `plans/signal-layout-2026-11-20.md`
 
 ## Decisions and toggles
 
